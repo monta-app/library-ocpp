@@ -17,7 +17,13 @@ import java.time.format.DateTimeFormatter
 
 enum class SerializationMode {
     OCPP_1_6,
-    OCPP_2
+    OCPP_2,
+
+    /**
+     * OCPP 2.1: same payload serialization as [OCPP_2], but the RPC framework also knows CALLRESULTERROR (5) and SEND (6)
+     * and ignores frames with any other unknown message type (OCPP-J 2.1, part 4, section 4.1.3).
+     */
+    OCPP_2_1
 }
 
 class MessageSerializer(
@@ -28,6 +34,11 @@ class MessageSerializer(
         private const val TYPE_NUMBER_CALL = 2
         private const val TYPE_NUMBER_CALL_RESULT = 3
         private const val TYPE_NUMBER_CALL_ERROR = 4
+        private const val TYPE_NUMBER_CALL_RESULT_ERROR = 5
+        private const val TYPE_NUMBER_SEND = 6
+
+        /** OCPP-J 2.1 part 4, 4.2.3: "When also the MessageId cannot be read, the CALLERROR SHALL contain "-1"". */
+        private const val UNREADABLE_MESSAGE_ID = "-1"
 
         @JvmStatic
         private val logger = LoggerFactory.getLogger(MessageSerializer::class.java)
@@ -48,7 +59,8 @@ class MessageSerializer(
                         addSerializer(ZonedDateTime::class.java, Ocpp16ZonedDateSerializer())
                     }
 
-                    SerializationMode.OCPP_2 -> {
+                    SerializationMode.OCPP_2,
+                    SerializationMode.OCPP_2_1 -> {
                         addSerializer(ZonedDateTime::class.java, Ocpp2ZonedDateSerializer())
                     }
                 }
@@ -59,6 +71,8 @@ class MessageSerializer(
         .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
         .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
         .build()
+
+    private val supportsOcpp21Frames = serializationMode == SerializationMode.OCPP_2_1
 
     fun parseMessageId(json: String): Result<String> {
         return runCatching {
@@ -80,11 +94,18 @@ class MessageSerializer(
         } catch (exception: Exception) {
             logger.warn("failed to deserialize message", exception)
             ParsingResult.Failure(
-                uniqueId = "",
+                uniqueId = if (supportsOcpp21Frames) readableMessageId(json) ?: UNREADABLE_MESSAGE_ID else "",
                 messageErrorCode = ocppErrorResponder.getJsonFormatError(),
                 throwable = exception
             )
         }
+    }
+
+    /** The frame's message id if it can be read, otherwise null. */
+    private fun readableMessageId(json: String): String? {
+        val node = runCatching { objectMapper.readTree(json) }.getOrNull() ?: return null
+        val id = node.takeIf { it.isArray }?.get(1)
+        return if (id != null && id.isString) id.asString() else null
     }
 
     fun <T> parseDataTransferExtension(
@@ -142,12 +163,45 @@ class MessageSerializer(
                 value = this.toOcppErrorMessage()
             )
 
-            else -> ParsingResult.Failure(
-                uniqueId = this[1].asString(),
-                messageErrorCode = ocppErrorResponder.getPropertyConstraintViolationError(),
-                throwable = IllegalArgumentException("unknown message type messageType=$messageType")
-            )
+            TYPE_NUMBER_CALL_RESULT_ERROR -> if (supportsOcpp21Frames) {
+                this.toOcppCallResultErrorMessage()
+                    ?.let { ParsingResult.Success<Message>(value = it) }
+                    ?: this.ignored(messageType, "CALLRESULTERROR frame cannot be read")
+            } else {
+                this.unknownMessageType(messageType)
+            }
+
+            TYPE_NUMBER_SEND -> if (supportsOcpp21Frames) {
+                this.toOcppSendMessage()
+                    ?.let { ParsingResult.Success<Message>(value = it) }
+                    ?: this.ignored(messageType, "SEND frame cannot be read")
+            } else {
+                this.unknownMessageType(messageType)
+            }
+
+            else -> this.unknownMessageType(messageType)
         }
+    }
+
+    private fun JsonNode.ignored(messageType: Int?, reason: String): ParsingResult<Message> {
+        val id = this[1]
+        return ParsingResult.Ignored(
+            uniqueId = if (id != null && id.isString) id.asString() else "",
+            messageTypeId = messageType,
+            reason = reason
+        )
+    }
+
+    private fun JsonNode.unknownMessageType(messageType: Int?): ParsingResult<Message> {
+        if (supportsOcpp21Frames) {
+            // OCPP 2.1: "When a system receives a message with a Message Type Number not in this list, it SHALL ignore the message"
+            return this.ignored(messageType, "unknown message type $messageType")
+        }
+        return ParsingResult.Failure(
+            uniqueId = this[1].asString(),
+            messageErrorCode = ocppErrorResponder.getPropertyConstraintViolationError(),
+            throwable = IllegalArgumentException("unknown message type messageType=$messageType")
+        )
     }
 
     private fun JsonNode.toOcppRequestMessage(): Message.Request {
@@ -163,6 +217,64 @@ class MessageSerializer(
             uniqueId = this[1].asString(),
             payload = this[2]
         )
+    }
+
+    /** Null when the frame cannot be read: `[5, "id", "errorCode", "errorDescription", {errorDetails}]`. */
+    private fun JsonNode.toOcppCallResultErrorMessage(): Message.CallResultError? {
+        val id = stringAt(1) ?: return null
+        val code = stringAt(2) ?: return null
+        val description = stringAt(3) ?: return null
+        return Message.CallResultError(
+            uniqueId = id,
+            errorCode = code,
+            errorDescription = description,
+            errorDetails = this[4]?.toString() ?: "{}"
+        )
+    }
+
+    /** Null when the frame cannot be read: `[6, "id", "Action", {payload}]`. */
+    private fun JsonNode.toOcppSendMessage(): Message.Send? {
+        val id = stringAt(1) ?: return null
+        val action = stringAt(2) ?: return null
+        val payload = this[3]?.takeIf { it.isObject } ?: return null
+        return Message.Send(
+            uniqueId = id,
+            action = action,
+            payload = payload
+        )
+    }
+
+    private fun JsonNode.stringAt(index: Int): String? = this[index]?.takeIf { it.isString }?.asString()
+
+    /**
+     * Writes an OCPP-J frame `[messageTypeId, "uniqueId", ...elements]` with proper JSON escaping.
+     * Elements may be [String]s, [Int]s or [JsonNode]s.
+     */
+    internal fun writeFrame(
+        messageTypeId: Int,
+        uniqueId: String,
+        vararg elements: Any
+    ): String {
+        val frame = objectMapper.createArrayNode()
+        frame.add(messageTypeId)
+        frame.add(uniqueId)
+        elements.forEach { element ->
+            when (element) {
+                is JsonNode -> frame.add(element)
+                is String -> frame.add(element)
+                is Int -> frame.add(element)
+                else -> frame.add(objectMapper.valueToTree<JsonNode>(element))
+            }
+        }
+        return objectMapper.writeValueAsString(frame)
+    }
+
+    /**
+     * Parses the raw errorDetails of a CALLERROR / CALLRESULTERROR, falling back to an empty object if it is not a JSON object.
+     */
+    internal fun parseErrorDetails(errorDetails: String): JsonNode {
+        val parsed = runCatching { objectMapper.readTree(errorDetails) }.getOrNull()
+        return if (parsed != null && parsed.isObject) parsed else objectMapper.createObjectNode()
     }
 
     private fun JsonNode.toOcppErrorMessage(): Message.Error {

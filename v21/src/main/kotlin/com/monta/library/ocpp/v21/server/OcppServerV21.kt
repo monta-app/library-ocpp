@@ -143,6 +143,7 @@ import com.monta.library.ocpp.v21.error.OcppErrorResponderV21
 /**
  * OCPP 2.1 CSMS; create it with OcppServerV21Builder. The as...Block(sessionInfo) functions send the messages of a block to the other side.
  */
+@Suppress("TooManyFunctions") // one as...Block() per functional block
 class OcppServerV21 internal constructor(
     onConnect: OcppServerEventListener,
     onDisconnect: OcppServerEventListener,

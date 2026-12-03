@@ -82,7 +82,10 @@ class OcppServerV21Test : StringSpec({
         .settings(OcppSettings())
         .addAvailability(
             object : AvailabilityServerDispatcher.Listener {
-                override suspend fun heartbeat(ocppSessionInfo: OcppSession.Info, request: HeartbeatRequest) = HeartbeatResponse(currentTime = ZonedDateTime.of(2025, 1, 23, 12, 0, 0, 0, ZoneOffset.UTC))
+                override suspend fun heartbeat(
+                    ocppSessionInfo: OcppSession.Info,
+                    request: HeartbeatRequest
+                ) = HeartbeatResponse(currentTime = ZonedDateTime.of(2025, 1, 23, 12, 0, 0, 0, ZoneOffset.UTC))
 
                 override suspend fun statusNotification(ocppSessionInfo: OcppSession.Info, request: StatusNotificationRequest) = StatusNotificationResponse()
             }
@@ -215,7 +218,10 @@ class OcppServerV21Test : StringSpec({
             .settings(OcppSettings())
             .addDiagnostics(
                 object : DiagnosticsServerDispatcher.Listener {
-                    override suspend fun closePeriodicEventStream(ocppSessionInfo: OcppSession.Info, request: ClosePeriodicEventStreamRequest) = ClosePeriodicEventStreamResponse()
+                    override suspend fun closePeriodicEventStream(
+                        ocppSessionInfo: OcppSession.Info,
+                        request: ClosePeriodicEventStreamRequest
+                    ) = ClosePeriodicEventStreamResponse()
 
                     override suspend fun logStatusNotification(ocppSessionInfo: OcppSession.Info, request: LogStatusNotificationRequest) = LogStatusNotificationResponse()
 

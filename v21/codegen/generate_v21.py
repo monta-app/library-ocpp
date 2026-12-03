@@ -867,6 +867,7 @@ def generate_endpoint(side: str, actions: list[Action]) -> str:
             "still registered for sending, and their incoming requests are answered with NotSupported.",
             "",
         )
+        + "@Suppress(\"TooManyFunctions\") // one add...() per functional block\n"
         + f"class {name}Builder : {'BaseOcppServerBuilder' if is_server else 'BaseOcppClientBuilder'}<{name}Builder>() {{\n\n"
         + "\n".join(methods)
         + "\n"
@@ -918,6 +919,7 @@ def generate_endpoint(side: str, actions: list[Action]) -> str:
         endpoint.use("com.monta.library.ocpp.common.serialization.Message")
         endpoint.use("com.monta.library.ocpp.server.OcppServer")
         header = (
+            "@Suppress(\"TooManyFunctions\") // one as...Block() per functional block\n"
             f"class {name} internal constructor(\n"
             "    onConnect: OcppServerEventListener,\n"
             "    onDisconnect: OcppServerEventListener,\n"
@@ -941,6 +943,7 @@ def generate_endpoint(side: str, actions: list[Action]) -> str:
         endpoint.use("com.monta.library.ocpp.common.OcppClientConnectionEvent")
         endpoint.use("com.monta.library.ocpp.common.OcppClientDisconnectionEvent")
         header = (
+            "@Suppress(\"TooManyFunctions\") // one as...Block() per functional block\n"
             f"class {name} internal constructor(\n"
             "    onConnect: OcppClientConnectionEvent,\n"
             "    onDisconnect: OcppClientDisconnectionEvent,\n"

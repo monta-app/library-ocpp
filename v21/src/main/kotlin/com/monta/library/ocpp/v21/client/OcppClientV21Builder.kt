@@ -52,6 +52,7 @@ import com.monta.library.ocpp.v21.error.MessageErrorCodeV21
 /**
  * Builds an OcppClientV21. Add a block for every part of OCPP 2.1 this side handles; blocks that are not added are still registered for sending, and their incoming requests are answered with NotSupported.
  */
+@Suppress("TooManyFunctions") // one add...() per functional block
 class OcppClientV21Builder : BaseOcppClientBuilder<OcppClientV21Builder>() {
 
     fun addSecurity(): OcppClientV21Builder {

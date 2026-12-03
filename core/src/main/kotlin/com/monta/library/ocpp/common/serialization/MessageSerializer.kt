@@ -221,30 +221,30 @@ class MessageSerializer(
 
     /** Null when the frame cannot be read: `[5, "id", "errorCode", "errorDescription", {errorDetails}]`. */
     private fun JsonNode.toOcppCallResultErrorMessage(): Message.CallResultError? {
-        val id = this[1]
-        val code = this[2]
-        val description = this[3]
-        if (id == null || !id.isString || code == null || !code.isString || description == null || !description.isString) return null
+        val id = stringAt(1) ?: return null
+        val code = stringAt(2) ?: return null
+        val description = stringAt(3) ?: return null
         return Message.CallResultError(
-            uniqueId = id.asString(),
-            errorCode = code.asString(),
-            errorDescription = description.asString(),
+            uniqueId = id,
+            errorCode = code,
+            errorDescription = description,
             errorDetails = this[4]?.toString() ?: "{}"
         )
     }
 
     /** Null when the frame cannot be read: `[6, "id", "Action", {payload}]`. */
     private fun JsonNode.toOcppSendMessage(): Message.Send? {
-        val id = this[1]
-        val action = this[2]
-        val payload = this[3]
-        if (id == null || !id.isString || action == null || !action.isString || payload == null || !payload.isObject) return null
+        val id = stringAt(1) ?: return null
+        val action = stringAt(2) ?: return null
+        val payload = this[3]?.takeIf { it.isObject } ?: return null
         return Message.Send(
-            uniqueId = id.asString(),
-            action = action.asString(),
+            uniqueId = id,
+            action = action,
             payload = payload
         )
     }
+
+    private fun JsonNode.stringAt(index: Int): String? = this[index]?.takeIf { it.isString }?.asString()
 
     /**
      * Writes an OCPP-J frame `[messageTypeId, "uniqueId", ...elements]` with proper JSON escaping.

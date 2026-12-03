@@ -103,6 +103,7 @@ import com.monta.library.ocpp.v21.error.OcppErrorResponderV21
 /**
  * OCPP 2.1 Charging Station; create it with OcppClientV21Builder. The as...Block(sessionInfo) functions send the messages of a block to the other side.
  */
+@Suppress("TooManyFunctions") // one as...Block() per functional block
 class OcppClientV21 internal constructor(
     onConnect: OcppClientConnectionEvent,
     onDisconnect: OcppClientDisconnectionEvent,

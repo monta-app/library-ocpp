@@ -7,6 +7,6 @@ permissions: {}
 
 jobs:
   zizmor:
-    uses: monta-app/github-workflows/.github/workflows/zizmor.yml@main
+    uses: monta-app/infra-github-workflows-public/.github/workflows/zizmor.yml@main
     permissions:
       contents: read

@@ -5,9 +5,13 @@ on:
     tags:
       - 'v*'
 
+permissions: {}
+
 jobs:
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -17,7 +21,6 @@ jobs:
         with:
           java-version: '25'
           distribution: 'corretto'
-          cache: 'gradle'
       - name: Build with Gradle
         run: ./gradlew --no-daemon build
   publish:
@@ -53,7 +56,6 @@ jobs:
         with:
           java-version: '25'
           distribution: 'corretto'
-          cache: 'gradle'
       - name: Publish libraries
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -73,6 +75,9 @@ jobs:
     name: Create and publish change log
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - name: Run changelog cli action
         uses: monta-app/changelog-cli-action/public@main

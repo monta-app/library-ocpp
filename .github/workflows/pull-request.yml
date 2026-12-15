@@ -8,10 +8,16 @@ concurrency:
   group: "${{ github.workflow }}-${{ github.ref }}"
   cancel-in-progress: true
 
+permissions: {}
+
 jobs:
   pull-request-kover:
     name: Pull Request
     uses: monta-app/infra-github-workflows-public/.github/workflows/pull-request-kotlin.yml@main
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: write
     with:
       java-version: "25"
     secrets:
@@ -21,6 +27,10 @@ jobs:
     name: Static Code Analysis
     runs-on: linux-arm64
     timeout-minutes: 30
+    permissions:
+      checks: write
+      contents: read
+      pull-requests: read
     steps:
       - name: Run detekt
         uses: monta-app/detekt-action@main

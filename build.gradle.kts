@@ -1,3 +1,11 @@
+buildscript {
+    dependencies {
+        constraints {
+            classpath(libs.freemarker)
+        }
+    }
+}
+
 plugins {
     // Apply the org.jetbrains.kotlin.jvm Plugin to add support for Kotlin.
     alias(libs.plugins.kotlin.jvm) apply false
@@ -14,6 +22,10 @@ subprojects {
 }
 
 allprojects {
+    configurations.matching { it.name == "ktlint" }.configureEach {
+        project.dependencies.constraints.add(name, libs.logback.classic)
+    }
+
     repositories {
         mavenLocal()
         mavenCentral()
